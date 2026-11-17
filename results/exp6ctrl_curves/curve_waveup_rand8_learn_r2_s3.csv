@@ -1,0 +1,2 @@
+epoch,train_loss,val_loss,train_dice,val_dice,lr,epoch_seconds
+001,0.9727,0.9896,0.0463,0.0345,1.0e-05,486

@@ -68,6 +68,42 @@ case "$q" in
         "--variant baseline --recipe r2 --hf_weight 1 --hf_wavelet db2"
         "--variant baseline --recipe r2 --hf_weight 1 --hf_wavelet sym4"
     ) ;;
+    phaseB0) CONFIGS=(                    # Phase B baseline r2 retrain (checkpoint needed on this server)
+        "--variant baseline --recipe r2"
+    ) ;;
+    phaseB1) CONFIGS=(                    # Phase B: wavelet slice-thickness augmentation, sym4
+        "--variant baseline --recipe r2 --wav_aug sym4"
+    ) ;;
+    phaseB1all) CONFIGS=(                 # the same with the other families (only if sym4 works)
+        "--variant baseline --recipe r2 --wav_aug haar"
+        "--variant baseline --recipe r2 --wav_aug db2"
+    ) ;;
+    exp7rep) CONFIGS=(                    # replication of the db2 detail-skip small-recall lead (Phase A3), seeds 4-6
+        "--variant detail_skip_db2"
+        "--variant detail_skip_plain"
+    ) ;;
+    exp7r2) CONFIGS=(                     # db2 detail skip vs plain skip under recipe r2 (baseline = phaseB0 runs)
+        "--variant detail_skip_db2 --recipe r2"
+        "--variant detail_skip_plain --recipe r2"
+    ) ;;
+    exp7r2all) CONFIGS=(                  # all-families rule: Haar / sym4 detail skip under recipe r2
+        "--variant detail_skip_haar --recipe r2"
+        "--variant detail_skip_sym4 --recipe r2"
+    ) ;;
+    phaseC) CONFIGS=(                     # Shang et al. 2025 labels (MSL / DBL) on baseline r2 and db2 detail skip r2
+        "--variant baseline --recipe r2 --labels msl"
+        "--variant baseline --recipe r2 --labels dbl"
+        "--variant detail_skip_db2 --recipe r2 --labels msl"
+        "--variant detail_skip_db2 --recipe r2 --labels dbl"
+    ) ;;
+    phaseCmsl) CONFIGS=(                  # MSL rerun with background in the Dice (first MSL runs failed)
+        "--variant baseline --recipe r2 --labels msl"
+        "--variant detail_skip_db2 --recipe r2 --labels msl"
+    ) ;;
+    phaseCmslall) CONFIGS=(               # all-families rule: Haar / sym4 detail skip + MSL labels (db2 = phaseCmsl)
+        "--variant detail_skip_haar --recipe r2 --labels msl"
+        "--variant detail_skip_sym4 --recipe r2 --labels msl"
+    ) ;;
     exp8r1) CONFIGS=(                     # wavelet HF loss with db2 / sym4, recipe r1 (Exp. 3 / Stage 2 table)
         "--variant baseline --loss dicebce --hf_weight 1 --hf_wavelet db2"
         "--variant baseline --loss dicebce --hf_weight 1 --hf_wavelet sym4"
@@ -80,7 +116,7 @@ CONFIGS=("${ALL_CONFIGS[@]}")
 
 for seed in $SEEDS; do
     for cfg in "${CONFIGS[@]}"; do
-        tag="$(echo "$cfg" | sed -e 's/--variant //' -e 's/ --wavelet /_/' -e 's/ --levels /_l/'                                  -e 's/ --recipe /_/' -e 's/ --loss /_/' -e 's/ --hf_weight /_hf/' -e 's/ --hf_wavelet //')_s${seed}"
+        tag="$(echo "$cfg" | sed -e 's/--variant //' -e 's/ --wavelet /_/' -e 's/ --levels /_l/'                                  -e 's/ --recipe /_/' -e 's/ --loss /_/' -e 's/ --hf_weight /_hf/' -e 's/ --hf_wavelet //' -e 's/ --wav_aug /_wavaug/' -e 's/ --labels /_/')_s${seed}"
         echo "[$(date '+%F %T')] START $tag"
         if python train.py $cfg --seed "$seed" >> "logs/train_${tag}.log" 2>&1; then
             echo "[$(date '+%F %T')] DONE  $tag  ($(grep -h 'best val Dice\|skipping' "logs/train_${tag}.log" | tail -1))"

@@ -17,6 +17,7 @@ from monai.utils import set_determinism
 
 from model import build_model
 from wavelet import WaveletHFLoss
+from lesion_labels import SCHEMES, lesion_prob
 from dataloaders import get_loaders
 from splits import TRAIN_PATIENTS, VAL_PATIENTS
 
@@ -66,6 +67,15 @@ parser.add_argument("--recipe", type=str, default="r1", choices=["r1", "r2"],
                     help="r1: Phase 0-3 recipe (constant LR, early stopping, pos/neg voxel crops). "
                          "r2: warmup + cosine LR over a fixed 100 epochs, lesion-balanced crops, "
                          "intensity augmentation, cached preprocessing")
+parser.add_argument("--wav_aug", type=str, default="none", choices=["none", "haar", "db2", "sym4"],
+                    help="Phase B: wavelet slice-thickness augmentation (attenuate the slice-axis "
+                         "detail of the image, wavelet_aug.py)")
+parser.add_argument("--wav_aug_prob", type=float, default=0.5,
+                    help="Probability per crop of the wavelet slice-thickness augmentation")
+parser.add_argument("--labels", type=str, default="binary", choices=list(SCHEMES),
+                    help="binary (default) or the lesion-aware labels of Shang et al. 2025: "
+                         "msl (size classes) / dbl (boundary vs interior); softmax output, "
+                         "lesion probability = 1 - P(background)")
 parser.add_argument("--smoke", action="store_true",
                     help="1 epoch, 2 train batches, 2 val cases — checks the pipeline end to end")
 args = parser.parse_args()
@@ -105,13 +115,18 @@ if args.loss != "dice":
     RUN_NAME += f"_{args.loss}"
 if args.hf_weight > 0:
     RUN_NAME += f"_hf{args.hf_weight:g}" + ("" if args.hf_wavelet == "haar" else args.hf_wavelet)
+if args.labels != "binary":
+    RUN_NAME += f"_{args.labels}"
+if args.wav_aug != "none":
+    RUN_NAME += f"_wavaug{args.wav_aug}" + ("" if args.wav_aug_prob == 0.5 else f"p{args.wav_aug_prob:g}")
 RUN_NAME += f"_s{args.seed}"
 
 # ------------------
 # Config
 # ------------------
 ROOT = "MSLesSeg_Dataset"
-DEVICE = "cuda"
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+N_OUT = SCHEMES[args.labels]           # 1 = sigmoid binary; >1 = softmax over background + classes
 EPOCHS = 1 if args.smoke else args.epochs
 LR = 1e-4
 WEIGHT_DECAY = 1e-5
@@ -183,7 +198,7 @@ if VARIANT == "wavelet_ml":
 print(f"Multimodal : {MULTIMODAL}  |  SwinV2: {USE_V2}  |  in_channels: {IN_CHANNELS}")
 print(f"Aug        : {AUG}  |  intensity_aug={INTENSITY_AUG}  coeff_aug={COEFF_AUG}")
 print(f"Run name   : {RUN_NAME}  |  seed: {args.seed}  |  epochs: {EPOCHS}  patience: {PATIENCE}")
-print(f"Recipe     : {args.recipe}  |  sampler: {SAMPLER}  |  aug: {AUG}")
+print(f"Recipe     : {args.recipe}  |  sampler: {SAMPLER}  |  aug: {AUG}  |  wav_aug: {args.wav_aug} (p={args.wav_aug_prob})")
 print(f"Loss       : {args.loss}" + (f" + {args.hf_weight:g} x wavelet HF ({args.hf_wavelet}, {args.hf_levels} levels)"
                                      if args.hf_weight > 0 else ""))
 print(f"Best model will be saved to: {BEST_MODEL_PATH}")
@@ -197,6 +212,7 @@ train_loader, val_loader = get_loaders(
     ROOT, TRAIN_PATIENTS, VAL_PATIENTS,
     multimodal=MULTIMODAL, intensity_aug=INTENSITY_AUG, seed=args.seed,
     sampler=SAMPLER, cache=(args.recipe == "r2" and not args.smoke),
+    wav_aug=args.wav_aug, wav_aug_prob=args.wav_aug_prob, labels=args.labels,
 )
 N_TRAIN = 2 if args.smoke else len(train_loader)
 N_VAL   = 2 if args.smoke else len(val_loader)
@@ -206,12 +222,21 @@ N_VAL   = 2 if args.smoke else len(val_loader)
 # ------------------
 model = build_model(VARIANT, in_channels=IN_CHANNELS, use_checkpoint=True,
                     wavelet=WAVELET, levels=LEVELS, use_v2=USE_V2,
-                    coeff_aug=COEFF_AUG).to(DEVICE)
+                    coeff_aug=COEFF_AUG, out_channels=N_OUT).to(DEVICE)
 
 # ------------------
 # Loss / Optim / Metrics
 # ------------------
-_seg_loss = DiceLoss(sigmoid=True) if args.loss == "dice" else DiceCELoss(sigmoid=True)
+if N_OUT == 1:
+    _seg_loss = DiceLoss(sigmoid=True) if args.loss == "dice" else DiceCELoss(sigmoid=True)
+else:   # MSL / DBL: Dice over the lesion classes (background excluded), softmax
+    if args.hf_weight > 0:
+        raise SystemExit("--hf_weight is not supported with --labels msl/dbl")
+    # MSL needs the background in the Dice: crops usually hold only some size classes, and with
+    # background excluded the net labelled ~1/3 of the volume 'medium' (failed runs 2026-11-14).
+    # DBL trained fine without it (its two classes always co-occur) and keeps that setting.
+    _kw = dict(softmax=True, to_onehot_y=True, include_background=(args.labels == "msl"))
+    _seg_loss = DiceLoss(**_kw) if args.loss == "dice" else DiceCELoss(**_kw)
 _hf_loss = (WaveletHFLoss(levels=args.hf_levels, wavelet=args.hf_wavelet).to(DEVICE)
             if args.hf_weight > 0 else None)
 
@@ -318,8 +343,8 @@ for epoch in range(start_epoch, EPOCHS + 1):
             train_loss += loss.item()
             steps += 1
 
-            preds = (torch.sigmoid(logits) > 0.5).float()
-            dice_metric(preds, y)
+            preds = (lesion_prob(logits, N_OUT) > 0.5).float()
+            dice_metric(preds, (y > 0).float())
 
     train_loss /= steps
     train_dice = dice_metric.aggregate().item()
@@ -360,8 +385,8 @@ for epoch in range(start_epoch, EPOCHS + 1):
             val_loss += loss.item()
             val_steps += 1
 
-            preds = (torch.sigmoid(preds) > 0.5).float()
-            dice_metric(preds, y)
+            preds = (lesion_prob(preds, N_OUT) > 0.5).float()
+            dice_metric(preds, (y > 0).float())
 
     val_loss = val_loss / val_steps if val_steps > 0 else float("inf")
     val_dice = dice_metric.aggregate().item() if val_steps > 0 else 0.0

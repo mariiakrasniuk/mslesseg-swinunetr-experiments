@@ -1,0 +1,65 @@
+done val detail_skip_db2 vs detail_skip_plain
+done val detail_skip_sym4 vs detail_skip_plain
+done val detail_skip_db2 vs baseline
+done val detail_skip_sym4 vs baseline
+done val baseline_r2_hf1db2 vs baseline_r2
+done val baseline_r2_hf1sym4 vs baseline_r2
+done val baseline_r2_hf1db2 vs baseline_r2_hf1
+done val baseline_r2_hf1sym4 vs baseline_r2_hf1
+done test detail_skip_db2 vs detail_skip_plain
+done test detail_skip_sym4 vs detail_skip_plain
+done test detail_skip_db2 vs baseline
+done test detail_skip_sym4 vs baseline
+done test baseline_r2_hf1db2 vs baseline_r2
+done test baseline_r2_hf1sym4 vs baseline_r2
+done test baseline_r2_hf1db2 vs baseline_r2_hf1
+done test baseline_r2_hf1sym4 vs baseline_r2_hf1
+split              method         reference  fp_level  method_recall  ref_recall   diff  ci_lo  ci_hi  p_gt0  valid_boot
+  val     detail_skip_db2 detail_skip_plain         6          0.366       0.331  0.034 -0.078  0.095  0.810       0.948
+  val     detail_skip_db2 detail_skip_plain         7          0.424       0.367  0.057 -0.027  0.101  0.933       0.991
+  val     detail_skip_db2 detail_skip_plain         8          0.455       0.397  0.058 -0.001  0.111  0.973       0.988
+  val    detail_skip_sym4 detail_skip_plain         6          0.349       0.331  0.018 -0.095  0.058  0.584       0.978
+  val    detail_skip_sym4 detail_skip_plain         7          0.388       0.367  0.021 -0.053  0.076  0.798       0.994
+  val    detail_skip_sym4 detail_skip_plain         8          0.424       0.397  0.028 -0.025  0.086  0.865       0.965
+  val     detail_skip_db2          baseline         6          0.366       0.313  0.053  0.005  0.117  0.981       0.953
+  val     detail_skip_db2          baseline         7          0.424       0.353  0.072  0.015  0.114  0.992       0.990
+  val     detail_skip_db2          baseline         8          0.455       0.377  0.078 -0.002  0.115  0.969       0.987
+  val    detail_skip_sym4          baseline         6          0.349       0.313  0.036 -0.027  0.088  0.856       0.980
+  val    detail_skip_sym4          baseline         7          0.388       0.353  0.036 -0.018  0.090  0.916       0.995
+  val    detail_skip_sym4          baseline         8          0.424       0.377  0.047 -0.048  0.092  0.869       0.962
+  val  baseline_r2_hf1db2       baseline_r2         6          0.369       0.344  0.025  0.003  0.062  0.981       0.995
+  val  baseline_r2_hf1db2       baseline_r2         7          0.390       0.359  0.031 -0.005  0.057  0.951       0.988
+  val  baseline_r2_hf1db2       baseline_r2         8          0.408       0.390  0.018 -0.021  0.055  0.889       0.935
+  val baseline_r2_hf1sym4       baseline_r2         6          0.341       0.344 -0.003 -0.035  0.037  0.650       0.995
+  val baseline_r2_hf1sym4       baseline_r2         7          0.374       0.359  0.016 -0.028  0.040  0.719       0.990
+  val baseline_r2_hf1sym4       baseline_r2         8          0.402       0.390  0.012 -0.030  0.040  0.705       0.913
+  val  baseline_r2_hf1db2   baseline_r2_hf1         6          0.369       0.374 -0.005 -0.036  0.039  0.446       1.000
+  val  baseline_r2_hf1db2   baseline_r2_hf1         7          0.390       0.403 -0.013 -0.051  0.019  0.221       0.998
+  val  baseline_r2_hf1db2   baseline_r2_hf1         8          0.408       0.424 -0.016 -0.069  0.013  0.119       0.980
+  val baseline_r2_hf1sym4   baseline_r2_hf1         6          0.341       0.374 -0.033 -0.069  0.011  0.078       0.999
+  val baseline_r2_hf1sym4   baseline_r2_hf1         7          0.374       0.403 -0.029 -0.072  0.004  0.037       0.995
+  val baseline_r2_hf1sym4   baseline_r2_hf1         8          0.402       0.424 -0.022 -0.075  0.000  0.027       0.952
+ test     detail_skip_db2 detail_skip_plain         6          0.389       0.368  0.021 -0.048  0.104  0.796       0.985
+ test     detail_skip_db2 detail_skip_plain         7          0.379       0.336  0.043 -0.013  0.111  0.943       0.997
+ test     detail_skip_db2 detail_skip_plain         8          0.380       0.354  0.026  0.003  0.107  0.979       0.998
+ test    detail_skip_sym4 detail_skip_plain         6          0.331       0.368 -0.037 -0.071  0.046  0.348       0.980
+ test    detail_skip_sym4 detail_skip_plain         7          0.358       0.336  0.022 -0.045  0.069  0.689       1.000
+ test    detail_skip_sym4 detail_skip_plain         8          0.381       0.354  0.027 -0.025  0.082  0.892       1.000
+ test     detail_skip_db2          baseline         6          0.389       0.301  0.088  0.006  0.130  0.983       0.990
+ test     detail_skip_db2          baseline         7          0.379       0.340  0.039  0.005  0.133  0.984       0.996
+ test     detail_skip_db2          baseline         8          0.380       0.356  0.024 -0.001  0.115  0.969       0.998
+ test    detail_skip_sym4          baseline         6          0.331       0.301  0.030 -0.015  0.067  0.908       0.982
+ test    detail_skip_sym4          baseline         7          0.358       0.340  0.018 -0.014  0.070  0.903       1.000
+ test    detail_skip_sym4          baseline         8          0.381       0.356  0.025 -0.018  0.067  0.893       0.998
+ test  baseline_r2_hf1db2       baseline_r2         6          0.316       0.286  0.031 -0.020  0.060  0.892       0.922
+ test  baseline_r2_hf1db2       baseline_r2         7          0.349       0.318  0.032 -0.012  0.056  0.933       0.992
+ test  baseline_r2_hf1db2       baseline_r2         8          0.367       0.342  0.026 -0.018  0.049  0.914       0.990
+ test baseline_r2_hf1sym4       baseline_r2         6          0.306       0.286  0.021 -0.023  0.053  0.816       0.922
+ test baseline_r2_hf1sym4       baseline_r2         7          0.338       0.318  0.020 -0.015  0.056  0.896       0.990
+ test baseline_r2_hf1sym4       baseline_r2         8          0.369       0.342  0.027 -0.015  0.056  0.888       0.985
+ test  baseline_r2_hf1db2   baseline_r2_hf1         6          0.316       0.299  0.018 -0.016  0.054  0.869       1.000
+ test  baseline_r2_hf1db2   baseline_r2_hf1         7          0.349       0.312  0.037 -0.015  0.052  0.904       1.000
+ test  baseline_r2_hf1db2   baseline_r2_hf1         8          0.367       0.342  0.026 -0.017  0.050  0.909       0.995
+ test baseline_r2_hf1sym4   baseline_r2_hf1         6          0.306       0.299  0.008 -0.028  0.054  0.700       1.000
+ test baseline_r2_hf1sym4   baseline_r2_hf1         7          0.338       0.312  0.025 -0.022  0.058  0.818       1.000
+ test baseline_r2_hf1sym4   baseline_r2_hf1         8          0.369       0.342  0.027 -0.018  0.058  0.878       0.988

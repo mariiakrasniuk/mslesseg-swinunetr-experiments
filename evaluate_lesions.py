@@ -66,13 +66,14 @@ def spec_from_name(run):
     # Optional recipe/loss suffixes (_r2, _dicebce, _hf<w>) don't change the architecture.
     m = re.fullmatch(r"(baseline|wavelet_a|detail_skip_(?:plain|haar|db2|sym4)|"
                      r"waveup_(?:haar|db2|sym4|rand[48]?)(?:_learn)?|wavelet_ml_(haar|db2|sym4)_l(\d))"
-                     r"(?:_r2)?(?:_dicebce)?(?:_hf[\d.]+(?:db2|sym4)?)?_s(\d+)", run)
+                     r"(?:_r2)?(?:_dicebce)?(?:_hf[\d.]+(?:db2|sym4)?)?(_msl|_dbl)?(?:_wavaug(?:haar|db2|sym4)(?:p[\d.]+)?)?_s(\d+)", run)
     if not m:
         return None
+    n_out = {None: 1, "_msl": 4, "_dbl": 3}[m.group(4)]
     if m.group(2):
         return {"variant": "wavelet_ml", "wavelet": m.group(2), "levels": int(m.group(3)),
-                "ckpt": [f"best_{run}.pth"]}
-    return {"variant": m.group(1), "ckpt": [f"best_{run}.pth"]}
+                "ckpt": [f"best_{run}.pth"], "out_channels": n_out}
+    return {"variant": m.group(1), "ckpt": [f"best_{run}.pth"], "out_channels": n_out}
 
 # ------------------
 # Args
@@ -102,6 +103,11 @@ parser.add_argument("--overlap", type=float, default=0.25,
                     help="Sliding-window overlap (MONAI default 0.25)")
 parser.add_argument("--save_probs", action="store_true",
                     help="Save float16 probability maps (npz) for threshold_sweep.py")
+parser.add_argument("--harmonise", type=str, default="none", choices=["none", "haar", "db2", "sym4"],
+                    help="Phase B test-time wavelet harmonisation: attenuate the slice-axis detail of "
+                         "scans sharper than the training median (wavelet_aug.harmonise)")
+parser.add_argument("--harmonise_ref", type=str, default=None,
+                    help="JSON with the target ratios (default results/phaseB/harmonise_reference_<wav>.json)")
 args = parser.parse_args()
 
 ROOT          = "MSLesSeg_Dataset"
@@ -177,6 +183,21 @@ print(f"Split: {args.split}  |  cases: {len(data)}  |  threshold: {args.threshol
 ds = CacheDataset(data, transform=get_val_transforms(), cache_rate=1.0, num_workers=4)
 loader = DataLoader(ds, batch_size=1, shuffle=False, num_workers=0)
 
+# Test-time harmonisation: computed once per case on CPU, reused for every run
+HARMONISED = {}
+if args.harmonise != "none":
+    import json
+    from wavelet_aug import harmonise
+    ref = json.load(open(args.harmonise_ref or
+                         f"results/phaseB/harmonise_reference_{args.harmonise}.json"))
+    assert ref["wavelet"] == args.harmonise, "reference computed with a different wavelet"
+    for item in tqdm(ds, desc=f"harmonise ({args.harmonise})"):
+        img = np.asarray(item["image"][0].cpu(), dtype=np.float32)
+        y, gains = harmonise(img, ref["target"], axis=ref["axis"], wavelet=args.harmonise)
+        HARMONISED[item["case"]] = (torch.as_tensor(y)[None, None], gains)
+    n_changed = sum(any(g < 0.99 for g in v[1]) for v in HARMONISED.values())
+    print(f"Harmonised {n_changed}/{len(HARMONISED)} cases towards {ref['target']}")
+
 # ------------------
 # Inference (optionally with flip TTA)
 # ------------------
@@ -186,12 +207,13 @@ FLIPS = {"none": [()],
 
 
 def predict(model, x):
-    """Sigmoid probabilities, averaged over the TTA flips (flipped back first)."""
+    """Probabilities averaged over the TTA flips (flipped back first): sigmoid [B,1,...] for a
+    binary model, softmax over background + classes [B,C,...] for MSL / DBL models."""
     acc = 0.0
     for dims in FLIPS:
         xi = torch.flip(x, dims) if dims else x
-        p = torch.sigmoid(sliding_window_inference(xi, ROI_SIZE, SW_BATCH_SIZE, model,
-                                                   overlap=args.overlap))
+        out = sliding_window_inference(xi, ROI_SIZE, SW_BATCH_SIZE, model, overlap=args.overlap)
+        p = torch.sigmoid(out) if out.shape[1] == 1 else torch.softmax(out, dim=1)
         acc = acc + (torch.flip(p, dims) if dims else p)
     return acc / len(FLIPS)
 
@@ -212,7 +234,8 @@ for run in args.runs:
     model = build_model(spec["variant"], in_channels=1,
                         wavelet=spec.get("wavelet", "haar"),
                         levels=spec.get("levels", 1),
-                        legacy_se_recursion=spec.get("legacy_se_recursion", False)).to(args.device)
+                        legacy_se_recursion=spec.get("legacy_se_recursion", False),
+                        out_channels=spec.get("out_channels", 1)).to(args.device)
     state = torch.load(ckpt, map_location=args.device, weights_only=True)
     try:
         model.load_state_dict(state)
@@ -229,8 +252,14 @@ for run in args.runs:
             case = batch["case"][0]
             x = batch["image"].to(args.device)
             y = batch["label"].to(args.device)
+            gains = None
+            if HARMONISED:
+                hx, gains = HARMONISED[case]
+                x = hx.to(device=args.device, dtype=x.dtype)
 
-            probs = predict(model, x)
+            probs_all = predict(model, x)
+            # lesion probability = 1 - P(background) for MSL / DBL models [Shang et al.]
+            probs = probs_all if probs_all.shape[1] == 1 else 1.0 - probs_all[:, :1]
 
             # Dice exactly as computed in RP2 (train.py / final_test_evaluation.py)
             rp2_dice = float(rp2_metric(probs, y).mean())
@@ -242,6 +271,8 @@ for run in args.runs:
             row = {"run": run, "case": case, "rp2_dice": rp2_dice,
                    "soft_dice": soft_dice(prob, gt),
                    "frac_pred_prob_eq_1": float((prob == 1.0).sum() / max(pred.sum(), 1))}
+            if gains is not None:
+                row.update({f"harm_gain_L{l + 1}": g for l, g in enumerate(gains)})
             row.update(voxel_metrics(pred, gt))
             row.update(surface_metrics(pred, gt, SPACING))
             les_summary, les_records = lesion_metrics(
@@ -260,7 +291,10 @@ for run in args.runs:
                 # threshold_sweep.py never uses thresholds below that.
                 prob16 = prob.astype(np.float16)
                 prob16[prob < 0.01] = 0
-                np.savez_compressed(os.path.join(p_dir, f"{case}.npz"), prob=prob16, gt=gt)
+                extra = {}
+                if probs_all.shape[1] == 4:   # MSL: class map for the MSL+DBL ensemble ([2] Eq. 3)
+                    extra["msl_cls"] = probs_all[0].argmax(0).cpu().numpy().astype(np.uint8)
+                np.savez_compressed(os.path.join(p_dir, f"{case}.npz"), prob=prob16, gt=gt, **extra)
 
     # ---- per-run summary ----
     def mean(key):

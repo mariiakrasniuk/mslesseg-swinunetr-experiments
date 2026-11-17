@@ -9,15 +9,19 @@ from transforms import (
 
 def get_loaders(root, train_patients, val_patients, multimodal: bool = False,
                 intensity_aug: bool = False, seed: int | None = None,
-                sampler: str = "posneg", cache: bool = False):
+                sampler: str = "posneg", cache: bool = False,
+                wav_aug: str = "none", wav_aug_prob: float = 0.5, labels: str = "binary"):
+    if multimodal and (wav_aug != "none" or labels != "binary"):
+        raise NotImplementedError("wavelet slice augmentation is FLAIR-only for now")
     if multimodal:
         build = build_train_list_mm
         train_tf = get_train_transforms_mm(intensity_aug=intensity_aug, sampler=sampler)
         val_tf   = get_val_transforms_mm()
     else:
         build = build_train_list
-        train_tf = get_train_transforms(intensity_aug=intensity_aug, sampler=sampler)
-        val_tf   = get_val_transforms()
+        train_tf = get_train_transforms(intensity_aug=intensity_aug, sampler=sampler,
+                                        wav_aug=wav_aug, wav_aug_prob=wav_aug_prob, labels=labels)
+        val_tf   = get_val_transforms(labels=labels)
 
     if cache:
         # Deterministic preprocessing (load, resample, normalise, crop weights)

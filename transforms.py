@@ -1,6 +1,8 @@
 import numpy as np
 import torch
 from scipy import ndimage
+from wavelet_aug import RandWaveletSliceDegradationd
+from lesion_labels import LesionClassLabeld
 from monai.transforms import (
     Compose, LoadImaged, EnsureChannelFirstd, Orientationd,
     Spacingd, NormalizeIntensityd, RandCropByPosNegLabeld, RandWeightedCropd,
@@ -64,7 +66,8 @@ def _crop_transforms(sampler: str):
 # Single-modality (FLAIR only)
 # ------------------------------------------------------------------
 
-def get_train_transforms(intensity_aug: bool = False, sampler: str = "posneg"):
+def get_train_transforms(intensity_aug: bool = False, sampler: str = "posneg",
+                         wav_aug: str = "none", wav_aug_prob: float = 0.5, labels: str = "binary"):
     transforms = [
         LoadImaged(keys=["image", "label"]),
         EnsureChannelFirstd(keys=["image", "label"]),
@@ -72,11 +75,15 @@ def get_train_transforms(intensity_aug: bool = False, sampler: str = "posneg"):
         Spacingd(keys=["image", "label"], pixdim=(1, 1, 1),
                  mode=("bilinear", "nearest")),
         NormalizeIntensityd(keys="image", nonzero=True),
+        *([LesionClassLabeld(labels)] if labels != "binary" else []),   # MSL / DBL [Shang et al.]
         *_crop_transforms(sampler),
         RandFlipd(keys=["image", "label"], spatial_axis=0, prob=0.5),
         RandFlipd(keys=["image", "label"], spatial_axis=1, prob=0.5),
         RandFlipd(keys=["image", "label"], spatial_axis=2, prob=0.5),
     ]
+    if wav_aug != "none":   # before intensity aug, so the background is still exactly 0
+        transforms.append(RandWaveletSliceDegradationd(keys="image", wavelet=wav_aug,
+                                                       prob=wav_aug_prob))
     if intensity_aug:
         transforms += [
             RandScaleIntensityd(keys="image", factors=0.1, prob=0.5),
@@ -87,7 +94,7 @@ def get_train_transforms(intensity_aug: bool = False, sampler: str = "posneg"):
     return Compose(transforms)
 
 
-def get_val_transforms():
+def get_val_transforms(labels: str = "binary"):
     return Compose([
         LoadImaged(keys=["image", "label"]),
         EnsureChannelFirstd(keys=["image", "label"]),
@@ -95,6 +102,7 @@ def get_val_transforms():
         Spacingd(keys=["image", "label"], pixdim=(1, 1, 1),
                  mode=("bilinear", "nearest")),
         NormalizeIntensityd(keys="image", nonzero=True),
+        *([LesionClassLabeld(labels)] if labels != "binary" else []),
         EnsureTyped(keys=["image", "label"]),
     ])
 

@@ -1,0 +1,39 @@
+75 training masks
+SWT check (closed form vs pywt.swtn):
+               scan  level  closed_form  swtn  agree
+ P1_T1_MASK.nii.gz      1        12940 12940    1.0
+ P1_T1_MASK.nii.gz      2        20344 20344    1.0
+ P1_T2_MASK.nii.gz      1        10927 10927    1.0
+ P1_T2_MASK.nii.gz      2        17625 17625    1.0
+ P1_T3_MASK.nii.gz      1        10189 10189    1.0
+ P1_T3_MASK.nii.gz      2        15401 15401    1.0
+P10_T1_MASK.nii.gz      1         2925  2925    1.0
+P10_T1_MASK.nii.gz      2         3001  3001    1.0
+P10_T2_MASK.nii.gz      1         3311  3311    1.0
+P10_T2_MASK.nii.gz      2         3419  3419    1.0
+P11_T1_MASK.nii.gz      1         3679  3679    1.0
+P11_T1_MASK.nii.gz      2         4341  4341    1.0
+
+1951 lesions. Class counts  MSL: {'medium': 723, 'large': 692, 'small': 536}  wavelet: {'medium': 1238, 'small': 496, 'large': 217}
+
+MSL (rows) vs wavelet scale (cols):
+ wav     small  medium  large   All
+msl                               
+small     453      83      0   536
+medium     43     680      0   723
+large       0     475    217   692
+All       496    1238    217  1951
+agreement: 0.692
+
+MSL vs wavelet scale, proportion-matched:
+ wav_matched  large  medium  small
+msl                              
+small            0      43    493
+medium          26     654     43
+large          666      26      0
+agreement (matched): 0.929
+Spearman(volume, width score) = 0.991
+
+Boundary voxels (lesion voxels 897570):
+  DBL <=1 mm: 461011 (51.4%)   wavelet edge (L1): 661321 (73.7%)   near-edge (L2): 230770 (25.7%)   interior: 5479 (0.6%)
+  DBL boundary also wavelet edge: 100.0%; wavelet edge also DBL: 69.7%

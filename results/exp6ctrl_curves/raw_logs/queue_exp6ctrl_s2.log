@@ -1,0 +1,3 @@
+[2026-11-10 04:30:03] START waveup_rand4_learn_r2_s2
+[2026-11-10 08:54:10] DONE  waveup_rand4_learn_r2_s2  ([waveup_rand4_learn_r2_s2] best val Dice 0.7644 at epoch 75 of 100)
+[2026-11-10 08:54:10] START waveup_rand8_learn_r2_s2
