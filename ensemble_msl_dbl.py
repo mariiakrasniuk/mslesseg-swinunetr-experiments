@@ -27,6 +27,9 @@ ap.add_argument("--lam", type=float, default=0.8)
 ap.add_argument("--threshold", type=float, default=0.5)
 ap.add_argument("--min_lesion_size", type=int, default=3)
 ap.add_argument("--workers", type=int, default=8)
+ap.add_argument("--tag", default="msldbl",
+                help="ensemble run name = MSL run name with '_msl' -> '_<tag>' (e.g. 'mslbin' when the "
+                     "second model is the binary one instead of DBL)")
 args = ap.parse_args()
 
 
@@ -53,7 +56,7 @@ def one(job):
 jobs = []
 for pair in args.pairs:
     msl_run, dbl_run = pair.split(":")
-    ens = msl_run.replace("_msl", "_msldbl")
+    ens = msl_run.replace("_msl", f"_{args.tag}")
     for f in sorted(glob.glob(os.path.join(args.probs_dir, msl_run, "*.npz"))):
         jobs.append((msl_run, dbl_run, ens, os.path.basename(f)))
 with Pool(args.workers) as pool:

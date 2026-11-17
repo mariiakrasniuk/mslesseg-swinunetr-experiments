@@ -74,3 +74,8 @@ Random-filter decoder control with 8-tap filters (matched to sym4), recipe r2. I
 - Next (other server): QUEUE=phaseCmslall SEEDS="1 2 3" = Haar / sym4 detail skip + MSL (6 runs, ~17 h on one GPU),
   then evaluate -> results/phaseCmslall_{val,test} and push the CSVs (probs are git-ignored).
 - Next (here, CPU): validation-tuned threshold for the MSL models (probs in results/phaseCmsl_*/probs).
+
+## 2026-11-17 two-model control (results/phaseCbin2/SUMMARY.md)
+Plain 2-seed binary ensembles: ensembling alone does not raise small recall at matched FP. db2 skip vs baseline at
+equal model count (2 vs 2): +0.04..+0.06 small recall, CIs > 0 on val AND test. MSL/bin adds over db2 bin2 only at 8 FP.
+Not committed: analysis/ensemble_bin_pair.py, results/phaseCbin2*.
