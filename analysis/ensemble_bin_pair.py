@@ -10,6 +10,8 @@ exactly like an MSL/bin run.
 Outputs results/<out>_<split>/{probs/<run>, per_patient.csv, summary.csv}; run names <cfg>_bin2_s<k> etc.
 
 Usage: python analysis/ensemble_bin_pair.py --split val --out phaseCbin2 --workers 8
+       python analysis/ensemble_bin_pair.py --split val --out phaseCbin2all --configs detail_skip_haar_r2 detail_skip_sym4_r2
+bin2m is produced only where the seed-k MSL probability map exists.
 """
 import argparse, csv, glob, os, sys
 from multiprocessing import Pool
@@ -25,10 +27,17 @@ ap.add_argument("--lam", type=float, default=0.8)
 ap.add_argument("--threshold", type=float, default=0.5)
 ap.add_argument("--min_lesion_size", type=int, default=3)
 ap.add_argument("--workers", type=int, default=8)
+ap.add_argument("--configs", nargs="+", default=["baseline_r2", "detail_skip_db2_r2"])
+ap.add_argument("--bin_dir", default=None, help="one probs dir holding all binary runs (e.g. on the KTU server); "
+                                               "default: the cartesian result dirs below")
+ap.add_argument("--msl_dir", default=None, help="probs dir of the MSL runs (for bin2m); default results/phaseCmsl_<split>/probs")
 args = ap.parse_args()
 S = args.split
-BIN = {"baseline_r2": f"results/phaseB_{S}_all/probs", "detail_skip_db2_r2": f"results/exp7r2_{S}/probs"}
-MSL = f"results/phaseCmsl_{S}/probs"
+ALL = {"baseline_r2": f"results/phaseB_{S}_all/probs", "detail_skip_db2_r2": f"results/exp7r2_{S}/probs",
+       "detail_skip_haar_r2": f"results/exp7r2all_{S}/probs", "detail_skip_sym4_r2": f"results/exp7r2all_{S}/probs",
+       "detail_skip_plain_r2": f"results/exp7r2_{S}/probs"}
+BIN = {c: (args.bin_dir or ALL[c]) for c in args.configs}
+MSL = args.msl_dir or f"results/phaseCmsl_{S}/probs"
 OUT = f"results/{args.out}_{S}"
 
 
@@ -37,13 +46,17 @@ def one(job):
     kk = k % 3 + 1
     a = np.load(os.path.join(BIN[cfg], f"{cfg}_s{k}", case))
     b = np.load(os.path.join(BIN[cfg], f"{cfg}_s{kk}", case))
-    m = np.load(os.path.join(MSL, f"{cfg}_msl_s{k}", case))
-    assert (a["gt"] == b["gt"]).all() and (a["gt"] == m["gt"]).all()
-    pa, pb, small = a["prob"].astype(np.float32), b["prob"].astype(np.float32), m["msl_cls"] == 1
+    assert (a["gt"] == b["gt"]).all()
+    pa, pb = a["prob"].astype(np.float32), b["prob"].astype(np.float32)
     gt = a["gt"].astype(bool)
+    variants = [("bin2", 0.5 * (pa + pb))]
+    mf = os.path.join(MSL, f"{cfg}_msl_s{k}", case)
+    if os.path.exists(mf):                     # bin2m needs the seed-k MSL map (not available for Haar/sym4 here)
+        m = np.load(mf)
+        assert (a["gt"] == m["gt"]).all()
+        variants.append(("bin2m", np.where(m["msl_cls"] == 1, args.lam * pb + (1 - args.lam) * pa, pa)))
     rows = []
-    for tag, p in (("bin2", 0.5 * (pa + pb)),
-                   ("bin2m", np.where(small, args.lam * pb + (1 - args.lam) * pa, pa))):
+    for tag, p in variants:
         run = f"{cfg}_{tag}_s{k}"
         d = os.path.join(OUT, "probs", run)
         os.makedirs(d, exist_ok=True)

@@ -1,9 +1,4 @@
-# Semester Plan — Learnable Wavelet Filters & Explainable MS Lesion Segmentation
-
-**Author:** Mariia Krasniuk · **Supervisor:** Prof. Dalia Čalnerytė · KTU, Master's Final Degree Project
-**Builds on:** Research Project 2 (RP2) — *Application of AI methods to the analysis of multiple sclerosis*
-
----
+# Learnable Wavelet Filters & Explainable
 
 ## 1. One-sentence summary
 
